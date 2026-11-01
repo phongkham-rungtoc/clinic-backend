@@ -53,6 +53,18 @@ def health():
     return "ok"
 
 
+# Số bản của MÁY CHỦ. Giao diện đọc số này lúc đăng nhập và cảnh báo nếu máy chủ cũ hơn giao
+# diện — nếu không có cảnh báo, tính năng mới sẽ im lặng không chạy và rất khó đoán nguyên nhân
+# (đã xảy ra với dấu Đề tài AI: giao diện bản 29 nhưng máy chủ còn bản 28).
+# TĂNG SỐ NÀY mỗi khi thêm endpoint mới mà giao diện cần.
+PHIEN_BAN = 29
+
+
+@app.get("/phien-ban")
+def phien_ban():
+    return {"ban": PHIEN_BAN}
+
+
 def backfill_quyen_xoa() -> None:
     """Trước bản này, quyền xoá bệnh án dùng chung với quyền xuất dữ liệu. Nay tách riêng.
     Nạp can_delete = can_export cho các tài khoản đã có để không ai đột ngột mất quyền;
