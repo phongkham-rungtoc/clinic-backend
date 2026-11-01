@@ -920,6 +920,24 @@ def get_patient(ma_bn: str, session: Session = Depends(get_session), doctor: Doc
     return p
 
 
+class DeTaiAiIn(BaseModel):
+    bat: bool
+
+
+@app.put("/patients/{ma_bn}/de-tai-ai")
+def dat_de_tai_ai(ma_bn: str, payload: DeTaiAiIn, session: Session = Depends(get_session),
+                  doctor: Doctor = Depends(require_sua_benh_an)):
+    """Bật/tắt dấu "Đề tài AI" cho một BỆNH NHÂN — áp cho mọi bệnh án và mọi lượt khám của
+    người đó, cả những lần khám đã có từ trước."""
+    p = session.get(Patient, ma_bn)
+    if not p:
+        raise HTTPException(status_code=404, detail="Không tìm thấy bệnh nhân")
+    p.de_tai_ai = bool(payload.bat)
+    session.add(p)
+    session.commit()
+    return {"ok": True, "ma_bn": p.ma_bn, "de_tai_ai": p.de_tai_ai}
+
+
 # ---------- phiếu khảo sát bệnh nhân tự điền trên hệ thống bệnh viện ----------
 # Khai báo TRƯỚC /survey/{ma_bn} — nếu đặt sau, "_ping" sẽ bị hiểu là một mã bệnh nhân.
 @app.get("/survey/_ping")
@@ -1795,7 +1813,7 @@ def dashboard_today(session: Session = Depends(get_session), doctor: Doctor = De
             out.append({
                 "loai": "Bệnh án mới", "ma_luu_tru": c.ma_luu_tru, "ma_bn": c.ma_bn, "benh": label,
                 "dong_mac": c.dong_mac or "", "luu_y": c.luu_y or "",
-                "ho_ten": p.ho_ten if p else None, "da_dien_du_lieu": c.da_dien_du_lieu,
+                "ho_ten": p.ho_ten if p else None, "de_tai_ai": bool(getattr(p, "de_tai_ai", False)), "da_dien_du_lieu": c.da_dien_du_lieu,
                 "bac_si_tao": c.bac_si_tao, "followup_id": None, "dieu_tri": d.get("dieuTri", ""),
                 "gpb_co": d.get("gpbCo"), "gpb_ngay_thuc_hien": d.get("gpbNgayThucHien"), "gpb_ket_qua": d.get("gpbKetQua"),
                 "has_anh": bool(d.get("anh")),
@@ -1807,7 +1825,7 @@ def dashboard_today(session: Session = Depends(get_session), doctor: Doctor = De
             out.append({
                 "loai": "Tái khám", "ma_luu_tru": c.ma_luu_tru if c else None, "ma_bn": c.ma_bn if c else None, "benh": label,
                 "dong_mac": (c.dong_mac or "") if c else "", "luu_y": f.luu_y or "",
-                "ho_ten": p.ho_ten if p else None, "da_dien_du_lieu": f.da_dien_du_lieu,
+                "ho_ten": p.ho_ten if p else None, "de_tai_ai": bool(getattr(p, "de_tai_ai", False)), "da_dien_du_lieu": f.da_dien_du_lieu,
                 "bac_si_tao": f.bac_si_tao, "followup_id": f.id, "dieu_tri": f.dieu_tri or "",
                 "gpb_co": fd.get("gpbCo"), "gpb_ngay_thuc_hien": fd.get("gpbNgayThucHien"), "gpb_ket_qua": fd.get("gpbKetQua"),
                 "has_anh": bool(fd.get("anh")),
@@ -1847,7 +1865,7 @@ def gpb_waitlist(session: Session = Depends(get_session), doctor: Doctor = Depen
         for c in cases:
             p = bn.get(c.ma_bn)
             out.append({"loai": "Bệnh án mới", "benh": label, "dong_mac": c.dong_mac or "", "luu_y": c.luu_y or "",
-                        "ma_bn": c.ma_bn, "ho_ten": p.ho_ten if p else None, "ma_luu_tru": c.ma_luu_tru,
+                        "ma_bn": c.ma_bn, "ho_ten": p.ho_ten if p else None, "de_tai_ai": bool(getattr(p, "de_tai_ai", False)), "ma_luu_tru": c.ma_luu_tru,
                         "days": max(0, (hom_nay - c.gpb_cho_tu).days), "followup_id": None})
         for f in fus:
             c = cha.get(f.case_id)
@@ -1855,7 +1873,7 @@ def gpb_waitlist(session: Session = Depends(get_session), doctor: Doctor = Depen
                 continue
             p = bn.get(c.ma_bn)
             out.append({"loai": f"Tái khám {thu_tu.get(f.id, 1)}", "benh": label, "dong_mac": c.dong_mac or "", "luu_y": f.luu_y or "",
-                        "ma_bn": c.ma_bn, "ho_ten": p.ho_ten if p else None, "ma_luu_tru": c.ma_luu_tru,
+                        "ma_bn": c.ma_bn, "ho_ten": p.ho_ten if p else None, "de_tai_ai": bool(getattr(p, "de_tai_ai", False)), "ma_luu_tru": c.ma_luu_tru,
                         "days": max(0, (hom_nay - f.gpb_cho_tu).days), "followup_id": f.id})
     # xếp theo số ngày chờ giảm dần; thêm khoá phụ để thứ tự luôn ổn định giữa các lần gọi
     out.sort(key=lambda r: (-r["days"], r["ma_bn"] or "", r["followup_id"] or 0))
@@ -1948,7 +1966,7 @@ def gpb_danh_sach(
             if not xong and ban_ghi.gpb_cho_tu:
                 so_ngay = max(0, (hom_nay - ban_ghi.gpb_cho_tu).days)
             out.append({
-                "benh": label, "ma_bn": case.ma_bn, "ho_ten": p.ho_ten if p else None,
+                "benh": label, "ma_bn": case.ma_bn, "ho_ten": p.ho_ten if p else None, "de_tai_ai": bool(getattr(p, "de_tai_ai", False)),
                 "nam_sinh": p.nam_sinh if p else None, "gioi_tinh": p.gioi_tinh if p else None,
                 "ma_luu_tru": case.ma_luu_tru,
                 "loai": "Bệnh án mới" if la_moi else f"Tái khám {thu_tu.get(ban_ghi.id, 1)}",
@@ -1975,7 +1993,7 @@ def gpb_ho_so(benh: str, ma_bn: str, session: Session = Depends(get_session),
     fus = session.exec(select(FUModel).where(FUModel.case_id == case.id).order_by(FUModel.ngay_kham)).all()
     return {
         "benh": cfg["label"], "ma_luu_tru": case.ma_luu_tru, "ma_bn": case.ma_bn,
-        "benh_nhan": {"ho_ten": p.ho_ten if p else None, "nam_sinh": p.nam_sinh if p else None,
+        "benh_nhan": {"ho_ten": p.ho_ten if p else None, "de_tai_ai": bool(getattr(p, "de_tai_ai", False)), "nam_sinh": p.nam_sinh if p else None,
                       "gioi_tinh": p.gioi_tinh if p else None, "ngay_sinh": p.ngay_sinh if p else None},
         "bac_si_tao": case.bac_si_tao,
         "benh_an_moi": gan_dong_mac(refresh_images(json.loads(case.benh_an_moi)), case),
@@ -2059,6 +2077,7 @@ def search_cases(
     xet_nghiem_co: Optional[str] = None,
     chi_chua_dien: Optional[bool] = None,
     so_luot_tai_kham_it_nhat: Optional[int] = None,
+    de_tai_ai: Optional[bool] = None,
     session: Session = Depends(get_session),
     doctor: Doctor = Depends(get_current_doctor),
 ):
@@ -2087,7 +2106,7 @@ def search_cases(
                 results.append({
                     "loai": "Bệnh án mới", "benh": label, "ma_luu_tru": c.ma_luu_tru, "ma_bn": c.ma_bn,
                     "dong_mac": c.dong_mac or "", "luu_y": c.luu_y or "",
-                    "ho_ten": p.ho_ten if p else None, "ngay": c.ngay_tao.isoformat() if c.ngay_tao else None,
+                    "ho_ten": p.ho_ten if p else None, "de_tai_ai": bool(getattr(p, "de_tai_ai", False)), "ngay": c.ngay_tao.isoformat() if c.ngay_tao else None,
                     "muc_do_nang": c.muc_do_nang, "da_dien_du_lieu": c.da_dien_du_lieu, "followup_id": None,
                     "so_luot_tai_kham": so_luot_tk,
                     "gpb_co": d0.get("gpbCo"), "gpb_ngay_thuc_hien": d0.get("gpbNgayThucHien"), "gpb_ket_qua": d0.get("gpbKetQua"),
@@ -2098,7 +2117,7 @@ def search_cases(
                     results.append({
                         "loai": f"Tái khám {i + 1}", "benh": label, "ma_luu_tru": c.ma_luu_tru, "ma_bn": c.ma_bn,
                         "dong_mac": c.dong_mac or "", "luu_y": f.luu_y or "",
-                        "ho_ten": p.ho_ten if p else None, "ngay": f.ngay_kham.isoformat() if f.ngay_kham else None,
+                        "ho_ten": p.ho_ten if p else None, "de_tai_ai": bool(getattr(p, "de_tai_ai", False)), "ngay": f.ngay_kham.isoformat() if f.ngay_kham else None,
                         "muc_do_nang": f.muc_do_nang, "da_dien_du_lieu": f.da_dien_du_lieu, "followup_id": f.id,
                         "so_luot_tai_kham": so_luot_tk,
                         "gpb_co": fd.get("gpbCo"), "gpb_ngay_thuc_hien": fd.get("gpbNgayThucHien"), "gpb_ket_qua": fd.get("gpbKetQua"),
@@ -2131,7 +2150,7 @@ def search_cases(
             results.append({
                 "loai": "Bệnh án mới", "benh": label, "ma_luu_tru": c.ma_luu_tru, "ma_bn": c.ma_bn,
                 "dong_mac": c.dong_mac or "", "luu_y": c.luu_y or "",
-                "ho_ten": p.ho_ten if p else None, "ngay": c.ngay_tao.isoformat() if c.ngay_tao else None,
+                "ho_ten": p.ho_ten if p else None, "de_tai_ai": bool(getattr(p, "de_tai_ai", False)), "ngay": c.ngay_tao.isoformat() if c.ngay_tao else None,
                 "muc_do_nang": c.muc_do_nang, "da_dien_du_lieu": c.da_dien_du_lieu, "followup_id": None,
                 "gpb_co": d0.get("gpbCo"), "gpb_ngay_thuc_hien": d0.get("gpbNgayThucHien"), "gpb_ket_qua": d0.get("gpbKetQua"),
                 "has_anh": bool(d0.get("anh")),
@@ -2161,11 +2180,17 @@ def search_cases(
             results.append({
                 "loai": "Tái khám", "benh": label, "ma_luu_tru": c.ma_luu_tru if c else None, "ma_bn": c.ma_bn if c else None,
                 "dong_mac": (c.dong_mac or "") if c else "", "luu_y": f.luu_y or "",
-                "ho_ten": p.ho_ten if p else None, "ngay": f.ngay_kham.isoformat() if f.ngay_kham else None,
+                "ho_ten": p.ho_ten if p else None, "de_tai_ai": bool(getattr(p, "de_tai_ai", False)), "ngay": f.ngay_kham.isoformat() if f.ngay_kham else None,
                 "muc_do_nang": f.muc_do_nang, "da_dien_du_lieu": f.da_dien_du_lieu, "followup_id": f.id,
                 "gpb_co": fd.get("gpbCo"), "gpb_ngay_thuc_hien": fd.get("gpbNgayThucHien"), "gpb_ket_qua": fd.get("gpbKetQua"),
                 "has_anh": bool(fd.get("anh")),
             })
+
+    # Lọc "Đề tài AI" làm ở bước cuối, sau khi đã dựng xong mọi dòng: dấu này nằm ở BỆNH NHÂN
+    # chứ không ở bệnh án, mà hàm tìm kiếm có nhiều nhánh dựng dòng khác nhau — lọc một chỗ ở
+    # đây thì nhánh nào cũng đúng, và sau này thêm nhánh mới cũng không quên.
+    if de_tai_ai:
+        results = [r for r in results if r.get("de_tai_ai")]
 
     results.sort(key=lambda r: r["ngay"] or "", reverse=True)
     return {"tong_so": len(results), "ket_qua": results}
@@ -2182,7 +2207,7 @@ def recent_cases(limit: int = 8, session: Session = Depends(get_session), doctor
         fu_count = len(tk_theo_case.get(c.id, []))
         _ba = json.loads(c.benh_an_moi)
         salt = calc_salt(_ba.get("vung", {}), _ba.get("saltO"))
-        out.append({"ma_luu_tru": c.ma_luu_tru, "ma_bn": c.ma_bn, "ho_ten": p.ho_ten if p else None, "salt": salt, "so_lan_tk": fu_count})
+        out.append({"ma_luu_tru": c.ma_luu_tru, "ma_bn": c.ma_bn, "ho_ten": p.ho_ten if p else None, "de_tai_ai": bool(getattr(p, "de_tai_ai", False)), "salt": salt, "so_lan_tk": fu_count})
     return out
 
 
@@ -2208,6 +2233,7 @@ def export_raw(benh: Optional[str] = None, session: Session = Depends(get_sessio
                 "benh": label,
                 "patient": {
                     "hoTen": p.ho_ten if p else None, "gioiTinh": p.gioi_tinh if p else None,
+                    "deTaiAi": bool(getattr(p, "de_tai_ai", False)),
                     "namSinh": p.nam_sinh if p else None, "danToc": p.dan_toc if p else None,
                     "ngaySinh": p.ngay_sinh.isoformat() if (p and p.ngay_sinh) else None,
                     "diaChi": p.dia_chi if p else None, "sdt": p.sdt if p else None,
@@ -2318,6 +2344,7 @@ def serve_local_upload(filename: str):
 # trong bộ nhớ. Máy chủ Render chỉ có 512MB, mà gói ảnh của vài trăm ca có thể lên hàng trăm MB.
 
 GIOI_HAN_CA_TAI_ANH = 200   # số bệnh án tối đa cho 1 lần tải ảnh hàng loạt
+GIOI_HAN_HO_SO_XUAT = 100   # số bệnh nhân tối đa cho 1 lần xuất Excel chọn trường
 _COT_KHONG_XUAT = {"doctor": {"hashed_password"}}   # không bao giờ xuất mã băm mật khẩu
 
 
@@ -2429,6 +2456,132 @@ def _goi_database_zip(session: Session):
 
     z.close()
     yield buf.lay()
+
+
+# ---------- xuất Excel chọn trường (phục vụ đề tài nghiên cứu) ----------
+# Khác hẳn 3 nút "Xuất Excel" cũ: những nút đó tải TOÀN BỘ database về trình duyệt rồi mới lọc
+# (đo ở mức 50.000 bệnh nhân: 15 giây, 769MB bộ nhớ máy chủ). Ở đây máy chủ chỉ đọc đúng những
+# bệnh án được chọn và chỉ trả về đúng những ô được tích, nên tốn rất ít bộ nhớ; việc dựng file
+# Excel vẫn do trình duyệt làm như cũ.
+#
+# Tên ô gửi lên có tiền tố cho biết lấy từ đâu:
+#   bn.<khoá>   thông tin hành chính của bệnh nhân (bảng patient)
+#   hs.<khoá>   thông tin hồ sơ (mã lưu trữ, ngày tạo, mức độ nặng…)
+#   moi.<khoá>  một ô trong phiếu bệnh án mới
+#   tk.<khoá>   một ô trong phiếu tái khám -> nở thành L1_, L2_… theo số lần tái khám
+
+class CaCanXuat(BaseModel):
+    benh: str
+    maBN: str
+
+
+class YeuCauXuatChonTruong(BaseModel):
+    ds: List[CaCanXuat]          # danh sách ca lấy từ kết quả tra cứu
+    truong: List[str]            # các ô đã tích, theo thứ tự muốn hiện trong file
+
+
+def _phang(v) -> str:
+    """Đưa một giá trị trong phiếu về MỘT ô Excel đọc được.
+    Giữ đúng cách hiển thị của phần mềm để người đọc file đối chiếu lại được với màn hình."""
+    if v is None or v == "":
+        return ""
+    if isinstance(v, bool):
+        return "Có" if v else "Không"
+    if isinstance(v, (int, float)):
+        return v
+    if isinstance(v, list):
+        return ", ".join(str(x) for x in v if x not in (None, ""))
+    if isinstance(v, dict):
+        phan = []
+        for k, o in v.items():
+            if isinstance(o, dict):
+                st, ct = o.get("status") or "", o.get("detail") or ""
+                if st or ct:
+                    phan.append(f"{k}: {st}" + (f" ({ct})" if ct else ""))
+            elif o not in (None, "", [], {}):
+                phan.append(f"{k}: {_phang(o)}")
+        return " · ".join(phan)
+    return str(v)
+
+
+def _lay_o(d: dict, khoa: str):
+    """Lấy giá trị theo khoá, hỗ trợ khoá lồng kiểu "labs.tsh" hoặc "pcos.chanDoan"."""
+    cur = d
+    for phan in khoa.split("."):
+        if not isinstance(cur, dict):
+            return None
+        cur = cur.get(phan)
+    return cur
+
+
+@app.post("/export/chon-truong")
+def export_chon_truong(yc: YeuCauXuatChonTruong, session: Session = Depends(get_session),
+                       doctor: Doctor = Depends(require_export_permission)):
+    """Trả về đúng các ô đã tích của đúng các bệnh án đã chọn — mỗi dòng 1 bệnh nhân."""
+    khoa = []
+    for c in yc.ds:
+        k = (chuan_hoa_nhan_benh(c.benh), c.maBN)
+        if k[0] and k not in khoa:
+            khoa.append(k)
+    if not khoa:
+        raise HTTPException(status_code=400, detail="Chưa chọn hồ sơ nào để xuất")
+    so_bn = len({m for _, m in khoa})
+    if so_bn > GIOI_HAN_HO_SO_XUAT:
+        raise HTTPException(
+            status_code=400,
+            detail=(f"Đang chọn {so_bn} bệnh nhân, vượt mức {GIOI_HAN_HO_SO_XUAT} hồ sơ cho một "
+                    "lần xuất. Hãy thu hẹp khoảng ngày (hoặc lọc theo bệnh) rồi xuất thành nhiều đợt."),
+        )
+    if not yc.truong:
+        raise HTTPException(status_code=400, detail="Chưa tích ô nào để xuất")
+
+    o_bn = [t[3:] for t in yc.truong if t.startswith("bn.")]
+    o_hs = [t[3:] for t in yc.truong if t.startswith("hs.")]
+    o_moi = [t[4:] for t in yc.truong if t.startswith("moi.")]
+    o_tk = [t[3:] for t in yc.truong if t.startswith("tk.")]
+
+    dong, so_tk_max = [], 0
+    for nhan, ma_bn in khoa:
+        cfg = next((c for c in DISEASE_CONFIGS if c["label"] == nhan), None)
+        if not cfg:
+            continue
+        case = session.exec(select(cfg["case_model"]).where(cfg["case_model"].ma_bn == ma_bn)).first()
+        if not case:
+            continue
+        p = session.get(Patient, ma_bn)
+        bam = json.loads(case.benh_an_moi or "{}")
+        tks = nap_tai_kham(session, cfg["followup_model"], [case.id]).get(case.id, [])
+        so_tk_max = max(so_tk_max, len(tks))
+
+        r = {}
+        for k in o_bn:
+            r["bn." + k] = "" if not p else (
+                "Có" if k == "deTaiAi" and getattr(p, "de_tai_ai", False) else
+                "Không" if k == "deTaiAi" else
+                _phang(getattr(p, {"maBN": "ma_bn", "hoTen": "ho_ten", "gioiTinh": "gioi_tinh",
+                                   "namSinh": "nam_sinh", "ngaySinh": "ngay_sinh", "danToc": "dan_toc",
+                                   "diaChi": "dia_chi", "sdt": "sdt"}.get(k, k), None)))
+        for k in o_hs:
+            r["hs." + k] = _phang({
+                "maLuuTru": case.ma_luu_tru, "benh": nhan,
+                "ngayTao": case.ngay_tao, "daDienDuLieu": case.da_dien_du_lieu,
+                "mucDoNang": case.muc_do_nang, "dongMac": case.dong_mac,
+                "gpbTrangThai": case.gpb_trang_thai, "soLanTaiKham": len(tks),
+                "theLamSang": getattr(case, "the_lam_sang", None),
+            }.get(k))
+        for k in o_moi:
+            r["moi." + k] = _phang(_lay_o(bam, k))
+        for i, f in enumerate(tks):
+            fd = json.loads(f.data or "{}")
+            for k in o_tk:
+                r[f"L{i + 1}.{k}"] = _phang(_lay_o(fd, k))
+        dong.append(r)
+
+    cot = ["bn." + k for k in o_bn] + ["hs." + k for k in o_hs] + ["moi." + k for k in o_moi]
+    for i in range(so_tk_max):
+        cot += [f"L{i + 1}.{k}" for k in o_tk]
+    return {"so_benh_nhan": so_bn, "so_dong": len(dong), "so_lan_tai_kham_nhieu_nhat": so_tk_max,
+            "cot": cot, "dong": dong}
 
 
 @app.get("/export/database.zip")

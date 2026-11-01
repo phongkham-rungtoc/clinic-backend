@@ -47,6 +47,9 @@ class Patient(SQLModel, table=True):
     dan_toc: Optional[str] = Field(default=None, max_length=64)
     dia_chi: Optional[str] = Field(default=None, max_length=255)
     sdt: Optional[str] = Field(default=None, max_length=32)
+    # Dấu "Đề tài AI": đánh ở mức BỆNH NHÂN nên mọi bệnh án và mọi lượt khám của người đó
+    # — cả trước lẫn sau khi đánh — đều mang thẻ, không phải đánh lại từng phiếu.
+    de_tai_ai: bool = Field(default=False)
 
 
 class AACase(SQLModel, table=True):

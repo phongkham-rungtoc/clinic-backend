@@ -36,7 +36,7 @@ NEW_COLUMNS = {
     # "chưa nạp" và gán bằng can_export. Nếu đặt DEFAULT 0 thì mọi tài khoản cũ mất quyền xoá.
     "doctor": [("is_admin", "BOOLEAN DEFAULT 0"), ("can_delete", "BOOLEAN"),
                ("can_chon_bs", "BOOLEAN DEFAULT 0"), ("can_gpb", "BOOLEAN DEFAULT 0")],
-    "patient": [("dan_toc", "VARCHAR(64)"), ("ngay_sinh", "DATE")],
+    "patient": [("dan_toc", "VARCHAR(64)"), ("ngay_sinh", "DATE"), ("de_tai_ai", "BOOLEAN DEFAULT 0")],
     # Cột trích sẵn từ JSON, thêm sau khi hệ thống đã có dữ liệu thật.
     # Để mặc định NULL (không đặt DEFAULT) để phân biệt "chưa nạp giá trị" với "đã nạp, giá trị rỗng"
     # — hàm backfill_cot_phu() trong main.py dựa vào đó để chỉ chạy 1 lần.
