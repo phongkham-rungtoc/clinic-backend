@@ -344,6 +344,9 @@ def _ds_loai(v):
         return [str(x) for x in v if x]
     return [str(v)] if v else []
 
+def _co_lieu_khac(lieu):
+    # Ô nhập bên cạnh dòng "Khác" được lưu trong phần liều dùng — cũng tính là đã ghi rõ
+    return isinstance(lieu, dict) and bool(str(lieu.get("Khác") or "").strip())
 
 def kiem_tra_bat_buoc(data: dict) -> list:
     thieu = []
@@ -355,7 +358,7 @@ def kiem_tra_bat_buoc(data: dict) -> list:
             ds = _ds_loai(data.get(loai))
             if not ds:
                 thieu.append(f"Điều trị — «{nhan}» chọn Có nhưng chưa chọn loại")
-            elif "Khác" in ds and not str(data.get(khac) or "").strip():
+            elif "Khác" in ds and not str(data.get(khac) or "").strip() and not _co_lieu_khac(data.get(co[:-2] + "Lieu")):
                 thieu.append(f"Điều trị — «{nhan}» chọn Khác nhưng chưa ghi rõ")
     if not is_filled(data.get("anh")):
         thieu.append("Hình ảnh — chưa có ảnh nào")
