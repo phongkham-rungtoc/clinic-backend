@@ -57,7 +57,7 @@ def health():
 # diện — nếu không có cảnh báo, tính năng mới sẽ im lặng không chạy và rất khó đoán nguyên nhân
 # (đã xảy ra với dấu Đề tài AI: giao diện bản 29 nhưng máy chủ còn bản 28).
 # TĂNG SỐ NÀY mỗi khi thêm endpoint mới mà giao diện cần.
-PHIEN_BAN = 29
+PHIEN_BAN = 30
 
 
 @app.get("/phien-ban")
@@ -329,6 +329,43 @@ def section_filled(data: dict, keys: list, name: str = "") -> bool:
 def all_sections_filled(data: dict, section_map: dict) -> bool:
     return all(section_filled(data, keys, name) for name, keys in section_map.items())
 
+# ---------- BẮT BUỘC KHI LƯU: Điều trị & thủ thuật + Hình ảnh ----------
+# Áp dụng cho mọi bệnh, cả bệnh án mới lẫn tái khám (cả 10 mẫu phiếu đều có đủ các trường này).
+NHOM_DIEU_TRI = [
+    ("Thuốc uống", "thuocUongCo", "thuocUongLoai", "thuocUongKhac"),
+    ("Thuốc bôi/xịt", "thuocBoiCo", "thuocBoiLoai", "thuocBoiKhac"),
+    ("Thủ thuật", "thuThuatCo", "thuThuatLoai", "thuThuatKhac"),
+]
+
+
+def _ds_loai(v):
+    # Bệnh án cũ có thể lưu 1 chuỗi, bản mới lưu mảng — giống danhSachThuoc() bên giao diện
+    if isinstance(v, list):
+        return [str(x) for x in v if x]
+    return [str(v)] if v else []
+
+
+def kiem_tra_bat_buoc(data: dict) -> list:
+    thieu = []
+    for nhan, co, loai, khac in NHOM_DIEU_TRI:
+        tra_loi = data.get(co)
+        if tra_loi not in ("Có", "Không"):
+            thieu.append(f"Điều trị — chưa trả lời mục «{nhan}» (Có/Không)")
+        elif tra_loi == "Có":
+            ds = _ds_loai(data.get(loai))
+            if not ds:
+                thieu.append(f"Điều trị — «{nhan}» chọn Có nhưng chưa chọn loại")
+            elif "Khác" in ds and not str(data.get(khac) or "").strip():
+                thieu.append(f"Điều trị — «{nhan}» chọn Khác nhưng chưa ghi rõ")
+    if not is_filled(data.get("anh")):
+        thieu.append("Hình ảnh — chưa có ảnh nào")
+    return thieu
+
+
+def bat_buoc_khi_luu(data: dict):
+    thieu = kiem_tra_bat_buoc(data)
+    if thieu:
+        raise HTTPException(status_code=422, detail="Chưa thể lưu, còn thiếu:\n- " + "\n- ".join(thieu))
 
 def refresh_images(data: dict) -> dict:
     if not isinstance(data, dict):
@@ -1192,6 +1229,7 @@ def save_case_data(
     case = session.exec(select(AACase).where(AACase.ma_bn == ma_bn)).first()
     if not case:
         raise HTTPException(status_code=404, detail="Chưa có mã lưu trữ — bác sĩ cần tạo bệnh án trước")
+    bat_buoc_khi_luu(payload.data)
     case.benh_an_moi = json.dumps(payload.data, ensure_ascii=False)
     case.da_dien_du_lieu = all_sections_filled(payload.data, NEW_CASE_SECTIONS)
     cap_nhat_cot_gpb(case, payload.data)
@@ -1249,6 +1287,7 @@ def save_followup_data(
     fu = session.get(AAFollowUp, followup_id)
     if not fu:
         raise HTTPException(status_code=404, detail="Không tìm thấy lần tái khám")
+    bat_buoc_khi_luu(payload.data)
     fu.data = json.dumps(payload.data, ensure_ascii=False)
     fu.ngay_kham = parse_date(payload.data.get("ngayKham")) or fu.ngay_kham
     fu.da_dien_du_lieu = all_sections_filled(payload.data, FOLLOWUP_SECTIONS)
@@ -1319,6 +1358,7 @@ def save_aga_case_data(
     case = session.exec(select(AGACase).where(AGACase.ma_bn == ma_bn)).first()
     if not case:
         raise HTTPException(status_code=404, detail="Chưa có mã lưu trữ — bác sĩ cần tạo bệnh án trước")
+    bat_buoc_khi_luu(payload.data)
     case.benh_an_moi = json.dumps(payload.data, ensure_ascii=False)
     case.da_dien_du_lieu = all_sections_filled(payload.data, NEW_AGA_CASE_SECTIONS)
     cap_nhat_cot_gpb(case, payload.data)
@@ -1372,6 +1412,7 @@ def save_aga_followup_data(
     fu = session.get(AGAFollowUp, followup_id)
     if not fu:
         raise HTTPException(status_code=404, detail="Không tìm thấy lần tái khám")
+    bat_buoc_khi_luu(payload.data)
     fu.data = json.dumps(payload.data, ensure_ascii=False)
     fu.ngay_kham = parse_date(payload.data.get("ngayKham")) or fu.ngay_kham
     fu.da_dien_du_lieu = all_sections_filled(payload.data, FOLLOWUP_AGA_SECTIONS)
@@ -1439,6 +1480,7 @@ def save_nonscar_case_data(
     case = session.exec(select(NonScarCase).where(NonScarCase.ma_bn == ma_bn)).first()
     if not case:
         raise HTTPException(status_code=404, detail="Chưa có mã lưu trữ — bác sĩ cần tạo bệnh án trước")
+    bat_buoc_khi_luu(payload.data)
     case.benh_an_moi = json.dumps(payload.data, ensure_ascii=False)
     case.da_dien_du_lieu = all_sections_filled(payload.data, NEW_NONSCAR_CASE_SECTIONS)
     cap_nhat_cot_gpb(case, payload.data)
@@ -1492,6 +1534,7 @@ def save_nonscar_followup_data(
     fu = session.get(NonScarFollowUp, followup_id)
     if not fu:
         raise HTTPException(status_code=404, detail="Không tìm thấy lần tái khám")
+    bat_buoc_khi_luu(payload.data)
     fu.data = json.dumps(payload.data, ensure_ascii=False)
     fu.ngay_kham = parse_date(payload.data.get("ngayKham")) or fu.ngay_kham
     fu.da_dien_du_lieu = all_sections_filled(payload.data, FOLLOWUP_NONSCAR_SECTIONS)
@@ -1600,6 +1643,7 @@ def save_sa_case_data(
     case = session.exec(select(SACase).where(SACase.ma_bn == ma_bn)).first()
     if not case:
         raise HTTPException(status_code=404, detail="Chưa có mã lưu trữ — bác sĩ cần tạo bệnh án trước")
+    bat_buoc_khi_luu(payload.data)
     case.benh_an_moi = json.dumps(payload.data, ensure_ascii=False)
     case.da_dien_du_lieu = all_sections_filled(payload.data, NEW_SA_CASE_SECTIONS)
     cap_nhat_cot_gpb(case, payload.data)
@@ -1654,6 +1698,7 @@ def save_sa_followup_data(
     fu = session.get(SAFollowUp, followup_id)
     if not fu:
         raise HTTPException(status_code=404, detail="Không tìm thấy lần tái khám")
+    bat_buoc_khi_luu(payload.data)
     fu.data = json.dumps(payload.data, ensure_ascii=False)
     fu.ngay_kham = parse_date(payload.data.get("ngayKham")) or fu.ngay_kham
     fu.da_dien_du_lieu = all_sections_filled(payload.data, FOLLOWUP_SA_SECTIONS)
@@ -1722,6 +1767,7 @@ def save_ttm_case_data(
     case = session.exec(select(TTMCase).where(TTMCase.ma_bn == ma_bn)).first()
     if not case:
         raise HTTPException(status_code=404, detail="Chưa có mã lưu trữ — bác sĩ cần tạo bệnh án trước")
+    bat_buoc_khi_luu(payload.data)
     case.benh_an_moi = json.dumps(payload.data, ensure_ascii=False)
     case.da_dien_du_lieu = all_sections_filled(payload.data, NEW_TTM_CASE_SECTIONS)
     cap_nhat_cot_gpb(case, payload.data)
@@ -1776,6 +1822,7 @@ def save_ttm_followup_data(
     fu = session.get(TTMFollowUp, followup_id)
     if not fu:
         raise HTTPException(status_code=404, detail="Không tìm thấy lần tái khám")
+    bat_buoc_khi_luu(payload.data)
     fu.data = json.dumps(payload.data, ensure_ascii=False)
     fu.ngay_kham = parse_date(payload.data.get("ngayKham")) or fu.ngay_kham
     fu.da_dien_du_lieu = all_sections_filled(payload.data, FOLLOWUP_TTM_SECTIONS)
@@ -1829,6 +1876,7 @@ def dashboard_today(session: Session = Depends(get_session), doctor: Doctor = De
                 "bac_si_tao": c.bac_si_tao, "followup_id": None, "dieu_tri": d.get("dieuTri", ""),
                 "gpb_co": d.get("gpbCo"), "gpb_ngay_thuc_hien": d.get("gpbNgayThucHien"), "gpb_ket_qua": d.get("gpbKetQua"),
                 "has_anh": bool(d.get("anh")),
+                "thieu_bat_buoc": bool(kiem_tra_bat_buoc(d)),
             })
         for f in followups:
             c = cha.get(f.case_id)
@@ -1841,9 +1889,60 @@ def dashboard_today(session: Session = Depends(get_session), doctor: Doctor = De
                 "bac_si_tao": f.bac_si_tao, "followup_id": f.id, "dieu_tri": f.dieu_tri or "",
                 "gpb_co": fd.get("gpbCo"), "gpb_ngay_thuc_hien": fd.get("gpbNgayThucHien"), "gpb_ket_qua": fd.get("gpbKetQua"),
                 "has_anh": bool(fd.get("anh")),
+                "thieu_bat_buoc": bool(kiem_tra_bat_buoc(fd)),
             })
     return {"ngay": today.isoformat(), "tong_so": len(out), "danh_sach": out}
 
+@app.get("/cases/thieu-bat-buoc")
+def danh_sach_thieu_bat_buoc(session: Session = Depends(get_session), doctor: Doctor = Depends(get_current_doctor)):
+    """Bệnh án và lần tái khám còn thiếu điều trị hoặc hình ảnh (cùng quy tắc kiem_tra_bat_buoc)."""
+    out = []
+    for cfg in DISEASE_CONFIGS:
+        CaseModel, FUModel, label = cfg["case_model"], cfg["followup_model"], cfg["label"]
+        cases = session.exec(select(CaseModel)).all()
+        fus = session.exec(select(FUModel)).all()
+        cha = {c.id: c for c in cases}
+        bn = nap_benh_nhan(session, [c.ma_bn for c in cases])
+
+        # số thứ tự "Tái khám N" đúng theo thứ tự ngày khám
+        thu_tu = {}
+        gom = {}
+        for f in fus:
+            gom.setdefault(f.case_id, []).append(f)
+        for ds in gom.values():
+            ds.sort(key=_khoa_sap_xep_tai_kham)
+            for i, f in enumerate(ds):
+                thu_tu[f.id] = i + 1
+
+        def them(loai, c, f, d, ngay):
+            thieu = kiem_tra_bat_buoc(d)
+            if not thieu:
+                return
+            p = bn.get(c.ma_bn)
+            out.append({"loai": loai, "benh": label, "dong_mac": c.dong_mac or "",
+                        "luu_y": (f.luu_y if f else c.luu_y) or "",
+                        "ma_bn": c.ma_bn, "ho_ten": p.ho_ten if p else None,
+                        "de_tai_ai": bool(getattr(p, "de_tai_ai", False)), "ma_luu_tru": c.ma_luu_tru,
+                        "ngay_kham": ngay.isoformat() if hasattr(ngay, "isoformat") else ngay,
+                        "followup_id": f.id if f else None, "so_muc_thieu": len(thieu)})
+
+        for c in cases:
+            try:
+                d = json.loads(c.benh_an_moi or "{}")
+            except Exception:
+                d = {}
+            them("Bệnh án mới", c, None, d, str(d.get("ngayKham") or "") or None)
+        for f in fus:
+            c = cha.get(f.case_id)
+            if not c:
+                continue
+            try:
+                d = json.loads(f.data or "{}")
+            except Exception:
+                d = {}
+            them(f"Tái khám {thu_tu.get(f.id, 1)}", c, f, d, f.ngay_kham)
+    out.sort(key=lambda r: (r["ngay_kham"] or "9999", r["ma_bn"] or ""))
+    return out
 
 @app.get("/gpb/waitlist")
 def gpb_waitlist(session: Session = Depends(get_session), doctor: Doctor = Depends(get_current_doctor)):
@@ -2123,6 +2222,7 @@ def search_cases(
                     "so_luot_tai_kham": so_luot_tk,
                     "gpb_co": d0.get("gpbCo"), "gpb_ngay_thuc_hien": d0.get("gpbNgayThucHien"), "gpb_ket_qua": d0.get("gpbKetQua"),
                     "has_anh": bool(d0.get("anh")),
+                    "thieu_bat_buoc": bool(kiem_tra_bat_buoc(d0)),
                 })
                 for i, f in enumerate(followups):
                     fd = json.loads(f.data)
@@ -2134,6 +2234,7 @@ def search_cases(
                         "so_luot_tai_kham": so_luot_tk,
                         "gpb_co": fd.get("gpbCo"), "gpb_ngay_thuc_hien": fd.get("gpbNgayThucHien"), "gpb_ket_qua": fd.get("gpbKetQua"),
                         "has_anh": bool(fd.get("anh")),
+                        "thieu_bat_buoc": bool(kiem_tra_bat_buoc(fd)),
                     })
         results.sort(key=lambda r: (r["ma_bn"] or "", r["ngay"] or ""))
         return {"tong_so": len(results), "ket_qua": results}
@@ -2166,6 +2267,7 @@ def search_cases(
                 "muc_do_nang": c.muc_do_nang, "da_dien_du_lieu": c.da_dien_du_lieu, "followup_id": None,
                 "gpb_co": d0.get("gpbCo"), "gpb_ngay_thuc_hien": d0.get("gpbNgayThucHien"), "gpb_ket_qua": d0.get("gpbKetQua"),
                 "has_anh": bool(d0.get("anh")),
+                "thieu_bat_buoc": bool(kiem_tra_bat_buoc(d0)),
             })
 
         q2 = select(FUModel)
@@ -2196,6 +2298,7 @@ def search_cases(
                 "muc_do_nang": f.muc_do_nang, "da_dien_du_lieu": f.da_dien_du_lieu, "followup_id": f.id,
                 "gpb_co": fd.get("gpbCo"), "gpb_ngay_thuc_hien": fd.get("gpbNgayThucHien"), "gpb_ket_qua": fd.get("gpbKetQua"),
                 "has_anh": bool(fd.get("anh")),
+                "thieu_bat_buoc": bool(kiem_tra_bat_buoc(fd)),
             })
 
     # Lọc "Đề tài AI" làm ở bước cuối, sau khi đã dựng xong mọi dòng: dấu này nằm ở BỆNH NHÂN
