@@ -1941,7 +1941,8 @@ def danh_sach_thieu_bat_buoc(session: Session = Depends(get_session), doctor: Do
             except Exception:
                 d = {}
             them(f"Tái khám {thu_tu.get(f.id, 1)}", c, f, d, f.ngay_kham)
-    out.sort(key=lambda r: (r["ngay_kham"] or "9999", r["ma_bn"] or ""))
+    out.sort(key=lambda r: r["ma_bn"] or "")
+    out.sort(key=lambda r: r["ngay_kham"] or "", reverse=True)
     return out
 
 @app.get("/gpb/waitlist")
