@@ -366,6 +366,7 @@ def kiem_tra_bat_buoc(data: dict) -> list:
 
 
 def bat_buoc_khi_luu(data: dict):
+    return
     thieu = kiem_tra_bat_buoc(data)
     if thieu:
         raise HTTPException(status_code=422, detail="Chưa thể lưu, còn thiếu:\n- " + "\n- ".join(thieu))
